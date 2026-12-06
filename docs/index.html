@@ -306,12 +306,35 @@ th, td { border-bottom: 1px dashed var(--line); }
 tfoot td { border-top: 2px solid var(--ink); }
 .rules { border-top: 2px dashed var(--line); }
 
+/* Étape 2 : déroulé des cartes */
+.setup.narrow { max-width: 640px; margin-inline: auto; }
+.s-label { margin: 6px 0 0; font-size: 14px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+span.rcell { height: 58px; gap: 3px; background: transparent; border-style: dashed; }
+.rrows { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 14px; }
+.rrow { display: flex; align-items: center; justify-content: space-between; gap: 6px; border-bottom: 2px dashed var(--line); padding: 5px 0; }
+.rlabel { font-size: 15px; font-weight: 800; color: var(--muted); }
+.rrow .step .v { font-family: var(--display); font-weight: 400; font-size: 26px; }
+
+/* Cartes à distribuer en grand, qui distribue et qui commence */
+.turn { display: flex; flex-wrap: wrap; gap: 4px 8px; font-size: 16px; font-weight: 500; color: var(--muted); }
+.turn span { border: 2px solid var(--line); border-radius: 20px; padding: 3px 12px; white-space: nowrap; }
+.turn b { color: var(--ink); font-weight: 800; }
+.turn .go { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.turn .go b { color: var(--accent-ink); }
+.tag { font-weight: 800; color: var(--muted); }
+.tag.go { color: var(--accent); }
+.name-row .seat { flex: 0 0 auto; width: 40px; height: 44px; border: 2px solid transparent; border-radius: 50%; background: transparent; padding: 0; line-height: 1; }
+.name-row .seat[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.step .v.who { width: auto; min-width: 64px; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 /* iPad : une seule colonne de grandes lignes, lisibles de loin sur la table */
 @media (min-width: 700px) {
   .screen, .setup { gap: 16px; padding-top: 20px; }
   .top-line h1 { font-size: 58px; }
   .setup h1 { font-size: 58px; }
   .cards { font-size: 19px; }
+  .turn { font-size: 22px; gap: 6px 12px; }
+  .turn span { padding: 5px 18px; border-radius: 28px; }
   .seg { gap: 36px; }
   .seg button { height: 50px; font-size: 22px; }
   .players { grid-template-columns: 1fr; }
@@ -382,7 +405,7 @@ function emptyData(n) {
   return Array.from({ length: S.cards.length }, () => Array.from({ length: n }, () => ({ bid: null, tr: null, b: {} })));
 }
 function fresh() {
-  return { stage: 'setup', names: ['', '', '', ''], cur: 0, phase: 'bid', view: 'round', cards: classic(), data: [] };
+  return { stage: 'setup', names: ['', '', '', ''], first: 0, cur: 0, phase: 'bid', view: 'round', cards: classic(), data: [] };
 }
 function load() {
   try {
@@ -402,13 +425,17 @@ let S = load() || fresh();
 let openBonus = -1;   // joueur dont le panneau bonus est ouvert
 let confirmKey = '';  // action en attente de confirmation
 let menuOpen = false;
-let selR = 0;        // manche sélectionnée dans le réglage des cartes
+let planOpen = false; // réglage manche par manche ouvert, à l'étape des cartes
 let wakeLock = null;
 
 const app = document.getElementById('app');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const signed = n => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n);
 const cls = n => (n > 0 ? 'pos' : n < 0 ? 'neg' : '');
+// Les joueurs sont notés dans l'ordre du tour de table. S.first commence la manche 1, puis ça tourne d'un cran par manche ;
+// celui qui distribue est juste avant lui (règle officielle : le joueur à gauche du donneur lance le premier pli).
+const starter = r => (((S.first || 0) + r) % S.names.length + S.names.length) % S.names.length;
+const dealer = r => (starter(r) - 1 + S.names.length) % S.names.length;
 const pname = i => S.names[i].trim() || 'Joueur ' + (i + 1);
 
 function totals(uptoRoundIdx) {
@@ -440,7 +467,7 @@ function viewSetup() { return S.step === 2 ? viewSetupCards() : viewSetupPlayers
 function viewSetupPlayers() {
   const rows = S.names.map((n, i) => `
     <div class="name-row">
-      <span class="seat" aria-hidden="true">${i + 1}</span>
+      <button class="seat" data-act="first" data-i="${i}" aria-pressed="${i === starter(0)}" aria-label="Le joueur ${i + 1} commence la première manche">${i + 1}</button>
       <input id="name-${i}" data-name="${i}" type="text" maxlength="14" autocomplete="off" autocapitalize="words"
         placeholder="Joueur ${i + 1}" aria-label="Nom du joueur ${i + 1}" value="${esc(n)}">
       ${S.names.length > 2 ? `<button class="icon-btn" data-act="rm" data-i="${i}" aria-label="Retirer le joueur ${i + 1}">×</button>` : ''}
@@ -448,6 +475,7 @@ function viewSetupPlayers() {
   return `
   <div class="setup">
     ${setupHead(1, 'Joueurs')}
+    <p class="sub" style="margin:0">Dans l'ordre du tour de table. Le numéro en rouge commence la première manche (son voisin de droite distribue) : touchez un autre numéro pour changer.</p>
     <div class="scroll">
     <div class="names">${rows}</div>
     ${S.names.length < MAX_PLAYERS ? `<button class="btn ghost" data-act="add">Ajouter un joueur</button>` : ''}
@@ -460,36 +488,38 @@ function viewSetupPlayers() {
 
 function viewSetupCards() {
   const nR = S.cards.length;
-  if (selR >= nR) selR = nR - 1;
-  const same = S.cards.every(c => c === S.cards[0]);
+  const key = Object.keys(PRESETS).find(k => PRESETS[k].cards.join() === S.cards.join());
+  const open = planOpen || !key;
   const presets = Object.keys(PRESETS).map(k => `
-    <button class="preset" data-act="preset" data-k="${k}" aria-pressed="${PRESETS[k].cards.join() === S.cards.join()}">
+    <button class="preset" data-act="preset" data-k="${k}" aria-pressed="${k === key}">
       <b>${PRESETS[k].name}</b><small>${PRESETS[k].detail}</small>
     </button>`).join('');
-  const cells = S.cards.map((c, i) => `
-    <button class="rcell" data-act="selr" data-i="${i}" aria-pressed="${i === selR}" aria-label="Manche ${i + 1}, ${c} carte${c > 1 ? 's' : ''}">
-      <small>M${i + 1}</small><b class="num">${c}</b>
-    </button>`).join('');
-  const c = S.cards[selR];
   const stepper = (act, v, lo, hi, extra, what) => `
     <span class="step">
       <button data-act="${act}" ${extra} data-d="-1" ${lo ? 'disabled' : ''} aria-label="Moins : ${what}">−</button>
       <span class="v num">${v}</span>
       <button data-act="${act}" ${extra} data-d="1" ${hi ? 'disabled' : ''} aria-label="Plus : ${what}">+</button>
     </span>`;
-  return `
-  <div class="setup">
-    ${setupHead(2, 'Cartes à distribuer')}
-    <div class="scroll">
-    <div class="presets">${presets}</div>
+  // Fermé : le déroulé se lit d'un coup d'œil. Ouvert : chaque manche a ses propres boutons.
+  const plan = open ? `
     <div class="plan-list">
       <div class="b-row"><span class="b-label">Nombre de manches</span>${stepper('rcount', nR, nR <= 1, nR >= MAX_ROUNDS, '', 'nombre de manches')}</div>
-      <div class="b-row"><span class="b-label">Mêmes cartes partout</span>${stepper('call', same ? S.cards[0] : '·', same && S.cards[0] <= 1, same && S.cards[0] >= MAX_CARDS, '', 'cartes à toutes les manches')}</div>
     </div>
-    <div class="rgrid">${cells}</div>
-    <div class="plan-list">
-      <div class="b-row"><span class="b-label">Cartes à la manche ${selR + 1}</span>${stepper('cstep', c, c <= 1, c >= MAX_CARDS, `data-i="${selR}"`, 'cartes à la manche ' + (selR + 1))}</div>
-    </div>
+    <div class="rrows">${S.cards.map((c, i) => `
+      <div class="rrow"><span class="rlabel num">M${i + 1}</span>${stepper('cstep', c, c <= 1, c >= MAX_CARDS, `data-i="${i}"`, 'cartes à la manche ' + (i + 1))}</div>`).join('')}
+    </div>` : `
+    <div class="rgrid">${S.cards.map((c, i) => `
+      <span class="rcell" aria-label="Manche ${i + 1}, ${c} carte${c > 1 ? 's' : ''}"><small>Manche ${i + 1}</small><b class="num">${c}</b></span>`).join('')}
+    </div>`;
+  return `
+  <div class="setup narrow">
+    ${setupHead(2, 'Cartes à distribuer')}
+    <div class="scroll">
+    <p class="s-label">Choisir un déroulé</p>
+    <div class="presets">${presets}</div>
+    <p class="s-label">${key ? PRESETS[key].name : 'Déroulé personnalisé'} · <span class="num">${nR} manche${nR > 1 ? 's' : ''}</span>${open ? ' · cartes à chaque manche' : ''}</p>
+    ${plan}
+    ${key ? `<button class="btn ghost block" data-act="plan">${open ? 'Refermer' : 'Modifier manche par manche'}</button>` : ''}
     </div>
     <div class="foot two">
       <button class="btn" data-act="to1">Retour</button>
@@ -544,6 +574,14 @@ function viewMenu() {
         <button data-act="gstep" data-d="1" ${c >= MAX_CARDS ? 'disabled' : ''} aria-label="Une carte de plus">+</button>
       </span>
     </div>` : ''}
+    ${S.view === 'round' ? `<div class="b-row">
+      <span class="b-label">Commence</span>
+      <span class="step">
+        <button data-act="fstep" data-d="-1" aria-label="Le joueur précédent commence cette manche">‹</button>
+        <span class="v who">${esc(pname(starter(S.cur)))}</span>
+        <button data-act="fstep" data-d="1" aria-label="Le joueur suivant commence cette manche">›</button>
+      </span>
+    </div>` : ''}
     <button class="btn block" data-act="pause">Mettre en pause</button>
     ${askBtn('replay', 'Recommencer à zéro', 'Confirmer : effacer les scores')}
     ${askBtn('reset', 'Arrêter la partie', 'Confirmer : arrêter et effacer les scores')}
@@ -567,8 +605,8 @@ function viewTop() {
     <div class="top-line">
       ${board ? '' : `<button class="icon-btn nav" data-act="round" data-i="${r - 1}" ${r <= 0 ? 'disabled' : ''} aria-label="Manche précédente">${ICON.prev}</button>`}
       <div class="title">
-        <h1>${board ? 'Classement' : 'Manche ' + n}</h1>
-        <span class="cards num">${board ? `Manche ${n} sur ${nR}` : `${n} sur ${nR} · ${c} carte${c > 1 ? 's' : ''}`}</span>
+        <h1 class="num">${board ? 'Classement' : `${c} carte${c > 1 ? 's' : ''}`}</h1>
+        <span class="cards num">${board ? `Manche ${n} sur ${nR}` : `à distribuer · manche ${n} sur ${nR}`}</span>
       </div>
       ${board ? '' : `<button class="icon-btn nav" data-act="round" data-i="${r + 1}" ${r >= nR - 1 ? 'disabled' : ''} aria-label="Manche suivante">${ICON.next}</button>`}
       <span class="spacer"></span>
@@ -577,6 +615,10 @@ function viewTop() {
       ${menuOpen ? viewMenu() : ''}
     </div>
     ${board ? '' : `
+    <div class="turn">
+      <span>Distribue <b>${esc(pname(dealer(r)))}</b></span>
+      <span class="go">Commence <b>${esc(pname(starter(r)))}</b></span>
+    </div>
     <div class="seg">
       <button data-act="phase" data-v="bid" aria-pressed="${S.phase === 'bid'}">1. Paris</button>
       <button data-act="phase" data-v="tr" aria-pressed="${S.phase === 'tr'}">2. Plis gagnés</button>
@@ -590,12 +632,15 @@ function viewRound() {
   const field = S.phase;
   const what = field === 'bid' ? 'pari' : 'plis gagnés';
   const taken = row.reduce((a, c) => a + (c.tr || 0), 0);
+  const st = starter(r), dl = dealer(r);
   const rows = row.map((c, p) => {
     const sc = scoreCell(n, c), v = c[field], bp = bonusPts(c), nm = esc(pname(p));
     const max = field === 'tr' ? n - (taken - (c.tr || 0)) : n;
-    const sub = field === 'tr'
+    const role = p === st ? '<span class="tag go">Commence</span>' : p === dl ? '<span class="tag">Distribue</span>' : '';
+    const info = field === 'tr'
       ? `Pari ${c.bid == null ? '?' : c.bid}${sc != null ? ` · <b class="${cls(sc)}">${signed(sc)}</b>` : ''}`
       : (sc != null ? `<b class="${cls(sc)}">${signed(sc)}</b>` : '');
+    const sub = [role, info].filter(Boolean).join(' · ');
     return `
     <section class="prow">
       <div class="p-id">
@@ -722,25 +767,26 @@ app.addEventListener('click', e => {
   if (act !== 'replay' && act !== 'reset' && act !== 'ask') confirmKey = '';
   let scrollTop = false;
   if (act === 'menu') menuOpen = !menuOpen;
-  else if (act !== 'gstep' && act !== 'ask') menuOpen = false;
+  else if (act !== 'gstep' && act !== 'fstep' && act !== 'ask') menuOpen = false;
 
   if (act === 'add') { S.names.push(''); }
-  else if (act === 'rm') { S.names.splice(+d.i, 1); }
-  else if (act === 'to2') { S.step = 2; selR = 0; scrollTop = true; }
+  else if (act === 'rm') {
+    const f = starter(0);
+    S.names.splice(+d.i, 1);
+    S.first = +d.i < f ? f - 1 : f >= S.names.length ? 0 : f;
+  }
+  else if (act === 'first') { S.first = +d.i; }
+  else if (act === 'fstep') { S.first = starter(0) + +d.d; S.first = starter(0); }
+  else if (act === 'to2') { S.step = 2; planOpen = false; scrollTop = true; }
   else if (act === 'to1') { S.step = 1; scrollTop = true; }
-  else if (act === 'selr') { selR = +d.i; }
-  else if (act === 'preset') { S.cards = PRESETS[d.k].cards.slice(); }
+  else if (act === 'plan') { planOpen = !planOpen; }
+  else if (act === 'preset') { S.cards = PRESETS[d.k].cards.slice(); planOpen = false; }
   else if (act === 'cstep') { S.cards[+d.i] = Math.max(1, Math.min(MAX_CARDS, S.cards[+d.i] + +d.d)); }
   else if (act === 'rcount') {
     if (+d.d > 0 && S.cards.length < MAX_ROUNDS) {
       const last = S.cards[S.cards.length - 1];
       S.cards.push(S.cards.every(c => c === last) ? last : Math.min(MAX_CARDS, last + 1));
     } else if (+d.d < 0 && S.cards.length > 1) S.cards.pop();
-  }
-  else if (act === 'call') {
-    const same = S.cards.every(c => c === S.cards[0]);
-    const v = same ? Math.max(1, Math.min(MAX_CARDS, S.cards[0] + +d.d)) : 5;
-    S.cards = S.cards.map(() => v);
   }
   else if (act === 'pause') { S.paused = true; scrollTop = true; if (wakeLock) { try { wakeLock.release(); } catch (e) {} wakeLock = null; } }
   else if (act === 'resume') { S.paused = false; scrollTop = true; keepAwake(); }
@@ -791,7 +837,7 @@ app.addEventListener('click', e => {
     S.cur = 0; S.phase = 'bid'; S.view = 'round'; S.paused = false; confirmKey = ''; scrollTop = true;
   }
   else if (act === 'reset') {
-    const names = S.names, cards = S.cards; S = fresh(); S.names = names; S.cards = cards; confirmKey = ''; scrollTop = true;
+    const names = S.names, cards = S.cards, first = starter(0); S = fresh(); S.names = names; S.cards = cards; S.first = first; confirmKey = ''; scrollTop = true;
   }
 
   save();
