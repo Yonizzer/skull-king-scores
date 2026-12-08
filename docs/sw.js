@@ -1,5 +1,5 @@
 // Généré par build.py : ne pas modifier à la main.
-const CACHE = 'skull-king-scores-b97e3217bc8b';
+const CACHE = 'skull-king-scores-8e7504bf9a56';
 const FILES = ["./", "index.html", "manifest.webmanifest", "pirata-one.woff2", "icon-180.png", "icon-512.png"];
 
 self.addEventListener('install', e => {

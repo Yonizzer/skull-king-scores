@@ -1,7 +1,7 @@
 # Skull King : carnet de scores
 
 - `scores-skull-king.html` : l'app de scores pour iPhone et iPad (joueurs, cartes par manche, paris, plis, bonus, classement). Publiée en page privée sur claude.ai et sur GitHub Pages : https://yonizzer.github.io/skull-king-scores/
-  - Les joueurs se notent dans l'ordre du tour de table ; le numéro en rouge commence la première manche.
+  - Les joueurs se notent dans l'ordre du tour de table ; le numéro en rouge distribue la première manche et le joueur suivant commence.
   - À chaque manche, l'en-tête affiche en grand le nombre de cartes à distribuer, qui distribue et qui commence. Comme dans le livret, le joueur à gauche du donneur lance le premier pli, et les deux rôles avancent d'un cran par manche. Le menu permet de décaler le premier joueur en cours de partie.
   - Cartes à distribuer : six déroulés tout faits (Classique, Paires, Impaires, Courte, Que des 5, Que des 10), ou réglage manche par manche.
 - `planche-skull-king-A4.pdf` : planche de scores à imprimer, quatre grilles de 4 joueurs par feuille A4 (format A6, à couper en quatre), sur le modèle du calepin du jeu.

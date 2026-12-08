@@ -65,7 +65,7 @@ h1, h2 { font-family: var(--display); font-weight: 400; margin: 0; text-wrap: ba
 .rcell[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .rcell[aria-pressed="true"] small { color: var(--accent-ink); }
 .setup .sub { color: var(--muted); margin: 6px 0 0; }
-.names { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; }
+.names { display: grid; grid-template-columns: 1fr; gap: 8px; }
 .name-row { display: flex; gap: 8px; align-items: center; }
 .name-row .seat { width: 24px; text-align: center; font-family: var(--display); font-size: 22px; color: var(--gold); }
 .name-row input {
@@ -412,10 +412,10 @@ const app = document.getElementById('app');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const signed = n => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n);
 const cls = n => (n > 0 ? 'pos' : n < 0 ? 'neg' : '');
-// Les joueurs sont notés dans l'ordre du tour de table. S.first commence la manche 1, puis ça tourne d'un cran par manche ;
-// celui qui distribue est juste avant lui (règle officielle : le joueur à gauche du donneur lance le premier pli).
-const starter = r => (((S.first || 0) + r) % S.names.length + S.names.length) % S.names.length;
-const dealer = r => (starter(r) - 1 + S.names.length) % S.names.length;
+// Les joueurs sont notés dans l'ordre du tour de table. S.first distribue la manche 1 et le joueur suivant commence
+// (règle officielle : le joueur à gauche du donneur lance le premier pli) ; les deux rôles avancent d'un cran par manche.
+const dealer = r => (((S.first || 0) + r) % S.names.length + S.names.length) % S.names.length;
+const starter = r => (dealer(r) + 1) % S.names.length;
 const pname = i => S.names[i].trim() || 'Joueur ' + (i + 1);
 
 function totals(uptoRoundIdx) {
@@ -447,15 +447,15 @@ function viewSetup() { return S.step === 2 ? viewSetupCards() : viewSetupPlayers
 function viewSetupPlayers() {
   const rows = S.names.map((n, i) => `
     <div class="name-row">
-      <button class="seat" data-act="first" data-i="${i}" aria-pressed="${i === starter(0)}" aria-label="Le joueur ${i + 1} commence la première manche">${i + 1}</button>
+      <button class="seat" data-act="first" data-i="${i}" aria-pressed="${i === dealer(0)}" aria-label="Le joueur ${i + 1} distribue la première manche">${i + 1}</button>
       <input id="name-${i}" data-name="${i}" type="text" maxlength="14" autocomplete="off" autocapitalize="words"
         placeholder="Joueur ${i + 1}" aria-label="Nom du joueur ${i + 1}" value="${esc(n)}">
       ${S.names.length > 2 ? `<button class="icon-btn" data-act="rm" data-i="${i}" aria-label="Retirer le joueur ${i + 1}">×</button>` : ''}
     </div>`).join('');
   return `
-  <div class="setup">
+  <div class="setup narrow">
     ${setupHead(1, 'Joueurs')}
-    <p class="sub" style="margin:0">Dans l'ordre du tour de table. Le numéro en rouge commence la première manche (son voisin de droite distribue) : touchez un autre numéro pour changer.</p>
+    <p class="sub" style="margin:0">Dans l'ordre du tour de table. Le numéro en rouge distribue la première manche, et le joueur suivant commence : touchez un autre numéro pour changer.</p>
     <div class="scroll">
     <div class="names">${rows}</div>
     ${S.names.length < MAX_PLAYERS ? `<button class="btn ghost" data-act="add">Ajouter un joueur</button>` : ''}
@@ -555,11 +555,11 @@ function viewMenu() {
       </span>
     </div>` : ''}
     ${S.view === 'round' ? `<div class="b-row">
-      <span class="b-label">Commence</span>
+      <span class="b-label">Distribue</span>
       <span class="step">
-        <button data-act="fstep" data-d="-1" aria-label="Le joueur précédent commence cette manche">‹</button>
-        <span class="v who">${esc(pname(starter(S.cur)))}</span>
-        <button data-act="fstep" data-d="1" aria-label="Le joueur suivant commence cette manche">›</button>
+        <button data-act="fstep" data-d="-1" aria-label="Le joueur précédent distribue cette manche">‹</button>
+        <span class="v who">${esc(pname(dealer(S.cur)))}</span>
+        <button data-act="fstep" data-d="1" aria-label="Le joueur suivant distribue cette manche">›</button>
       </span>
     </div>` : ''}
     <button class="btn block" data-act="pause">Mettre en pause</button>
@@ -751,12 +751,12 @@ app.addEventListener('click', e => {
 
   if (act === 'add') { S.names.push(''); }
   else if (act === 'rm') {
-    const f = starter(0);
+    const f = dealer(0);
     S.names.splice(+d.i, 1);
     S.first = +d.i < f ? f - 1 : f >= S.names.length ? 0 : f;
   }
   else if (act === 'first') { S.first = +d.i; }
-  else if (act === 'fstep') { S.first = starter(0) + +d.d; S.first = starter(0); }
+  else if (act === 'fstep') { S.first = dealer(0) + +d.d; S.first = dealer(0); }
   else if (act === 'to2') { S.step = 2; planOpen = false; scrollTop = true; }
   else if (act === 'to1') { S.step = 1; scrollTop = true; }
   else if (act === 'plan') { planOpen = !planOpen; }
@@ -817,7 +817,7 @@ app.addEventListener('click', e => {
     S.cur = 0; S.phase = 'bid'; S.view = 'round'; S.paused = false; confirmKey = ''; scrollTop = true;
   }
   else if (act === 'reset') {
-    const names = S.names, cards = S.cards, first = starter(0); S = fresh(); S.names = names; S.cards = cards; S.first = first; confirmKey = ''; scrollTop = true;
+    const names = S.names, cards = S.cards, first = dealer(0); S = fresh(); S.names = names; S.cards = cards; S.first = first; confirmKey = ''; scrollTop = true;
   }
 
   save();
